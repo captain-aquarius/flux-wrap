@@ -174,12 +174,37 @@ def buildpayload(param_list:list)->dict:
     }
     return payload
 
+def _content_to_str(content) -> str:
+    """Normalize provider responses to a plain string.
+
+    OpenRouter usually mirrors OpenAI's wire format (content: str), but
+    Anthropic, Gemini, Kimi, and reasoning models can hand back None
+    (tool-only / refusal / thinking-only) or a list of content blocks.
+    Collapse all three cases to a string so the rest of the program
+    can assume the OpenAI-shape contract.
+    """
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict):
+                text = block.get("text") or block.get("thinking")
+                if text:
+                    parts.append(text)
+            elif isinstance(block, str):
+                parts.append(block)
+        return "\n".join(parts).strip()
+    return str(content).strip()
+
+
 def apidrop(payload:dict)->str:
     """API CALL"""
     try:
         response = client.chat.completions.create(**payload)
-        answer = response.choices[0].message.content.strip()
-        return answer
+        return _content_to_str(response.choices[0].message.content)
     except Exception as e:
         return f"API error: {e}"
 
